@@ -39,18 +39,21 @@ jobs:
             trap 'rm -f "$key"' EXIT
             printf '%s' "$KEYSTORE" | base64 -d > "$key"
             "$tools/apksigner" sign --ks "$key" --ks-key-alias hesab --ks-pass env:STORE_PASS --out Hesab-Test.apk "$apk"
-            mv Hesab-Test.apk "$apk"
+            echo 'TEST_ARTIFACT=Hesab-Test-Fixed-Key' >> "$GITHUB_ENV"
           elif [[ -z "$KEYSTORE" && -z "$STORE_PASS" ]]; then
+            cp "$apk" Hesab-Test.apk
+            echo 'TEST_ARTIFACT=Hesab-Test-Temporary-Key' >> "$GITHUB_ENV"
             echo '::warning::Temporary signature. Back up before changing installations.'
           else
             exit 1
           fi
-          "$tools/apksigner" verify --print-certs "$apk"
+          "$tools/apksigner" verify --print-certs Hesab-Test.apk | tee "$RUNNER_TEMP/signature.txt"
+          grep 'certificate SHA-256 digest' "$RUNNER_TEMP/signature.txt" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verified test APK before lint
         uses: actions/upload-artifact@v4
         with:
-          name: Hesab-Test-APK
-          path: project/app/build/outputs/apk/debug/app-debug.apk
+          name: ${{ env.TEST_ARTIFACT }}
+          path: Hesab-Test.apk
           if-no-files-found: error
       - name: Check lint and build release
         working-directory: project
@@ -82,7 +85,7 @@ jobs:
             "$tools/apksigner" sign --ks "$RUNNER_TEMP/hesab.p12" --ks-key-alias hesab --ks-pass env:STORE_PASS --out artifacts/Hesab-release.apk "$out/release/app-release-unsigned.apk"
           elif [[ -z "$KEYSTORE" && -z "$STORE_PASS" ]]; then
             echo '::warning::No signing secrets. Debug APK for testing only.'
-            cp "$out/debug/app-debug.apk" artifacts/Hesab-debug.apk
+            cp Hesab-Test.apk artifacts/Hesab-debug.apk
           else
             echo '::error::Configure both HESAB_KEYSTORE and HESAB_PASSWORD.'; exit 1
           fi
