@@ -23,7 +23,17 @@ jobs:
           unzip -q Hesab-Android.zip -d project
           cd project
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease :app:lintDebug
+          ./gradlew --no-daemon --console=plain :app:assembleDebug :app:assembleRelease :app:lintDebug || {
+            find app/build -name 'lint-results-debug.txt' -exec head -n 150 {} \;
+            exit 1
+          }
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hesab-Lint
+          path: project/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
       - name: Sign and verify
         env:
           KEYSTORE: ${{ secrets.HESAB_KEYSTORE }}
