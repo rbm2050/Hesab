@@ -23,7 +23,18 @@ jobs:
           unzip -q Hesab-Android.zip -d project
           cd project
           chmod +x gradlew
-          ./gradlew --no-daemon --console=plain :app:assembleDebug :app:assembleRelease :app:lintDebug || {
+          ./gradlew --no-daemon --console=plain :app:assembleDebug
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload verified test APK before lint
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hesab-Test-APK
+          path: project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Check lint and build release
+        working-directory: project
+        run: |
+          ./gradlew --no-daemon --console=plain :app:lintDebug :app:assembleRelease || {
             find app/build -name 'lint-results-debug.txt' -exec head -n 150 {} \;
             exit 1
           }
