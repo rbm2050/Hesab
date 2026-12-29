@@ -25,6 +25,27 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --console=plain :app:assembleDebug
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+      - name: Use persistent test signature when configured
+        env:
+          KEYSTORE: ${{ secrets.HESAB_TEST_KEYSTORE }}
+          STORE_PASS: ${{ secrets.HESAB_TEST_PASSWORD }}
+        run: |
+          set -euo pipefail
+          apk=project/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ -n "$KEYSTORE" && -n "$STORE_PASS" ]]; then
+            umask 077
+            key="$RUNNER_TEMP/test.p12"
+            trap 'rm -f "$key"' EXIT
+            printf '%s' "$KEYSTORE" | base64 -d > "$key"
+            "$tools/apksigner" sign --ks "$key" --ks-key-alias hesab --ks-pass env:STORE_PASS --out Hesab-Test.apk "$apk"
+            mv Hesab-Test.apk "$apk"
+          elif [[ -z "$KEYSTORE" && -z "$STORE_PASS" ]]; then
+            echo '::warning::Temporary signature. Back up before changing installations.'
+          else
+            exit 1
+          fi
+          "$tools/apksigner" verify --print-certs "$apk"
       - name: Upload verified test APK before lint
         uses: actions/upload-artifact@v4
         with:
